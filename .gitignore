@@ -15,3 +15,9 @@
 
 # TypeScript build artifacts
 **/*.tsbuildinfo
+
+# IDE configuration
+.vscode/
+.cursor/
+backend/.vscode/
+backend/.cursor/
