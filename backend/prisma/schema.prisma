@@ -1,0 +1,170 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// -------------------------------------------------------------
+// ENUMS
+// -------------------------------------------------------------
+
+enum OperationalStatus {
+  OPERATIONAL
+  UNAVAILABLE
+  UNKNOWN
+}
+
+enum ConnectorStandard {
+  CCS2
+  TYPE_2
+  BHARAT_DC001
+  BHARAT_AC001
+  CHADEMO
+  OTHER
+}
+
+enum SourceProvider {
+  BEE_EV_YATRA
+  CHARGEDEKHO
+  PLUGSHARE
+  OPERATOR
+  COMMUNITY
+}
+
+enum ScenarioType {
+  LOW
+  BASELINE
+  HIGH
+}
+
+// -------------------------------------------------------------
+// DOMAIN MODELS
+// -------------------------------------------------------------
+
+model District {
+  id              String   @id @default(uuid())
+  name            String   @unique
+  state           String
+  totalAreaSqKm   Float?
+  gridAccessScore Float    @default(1.0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  sites      Site[]
+  demands    VahanDemand[]
+  gapReports GapReport[]
+
+  @@map("districts")
+}
+
+model Site {
+  id         String   @id @default(uuid())
+  name       String
+  address    String
+  latitude   Float
+  longitude  Float
+  accessType String   @default("PUBLIC") // PUBLIC, RESTRICTED, COMMERCIAL
+  districtId String
+  district   District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  units ChargingUnit[]
+
+  @@index([latitude, longitude])
+  @@map("sites")
+}
+
+model ChargingUnit {
+  id           String   @id @default(uuid())
+  siteId       String
+  site         Site     @relation(fields: [siteId], references: [id], onDelete: Cascade)
+  modelName    String?
+  manufacturer String?
+  totalRatedKw Float // Aggregate unit power limit
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  connectors Connector[]
+
+  @@map("charging_units")
+}
+
+model Connector {
+  id                String            @id @default(uuid())
+  unitId            String
+  unit              ChargingUnit      @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  standard          ConnectorStandard
+  maxKw             Float
+  operationalStatus OperationalStatus @default(UNKNOWN)
+  confidenceScore   Float             @default(0.5) // 0.0 to 1.0 confidence
+  lastVerifiedAt    DateTime?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  evidences SourceEvidence[]
+
+  @@map("connectors")
+}
+
+model SourceEvidence {
+  id             String         @id @default(uuid())
+  connectorId    String
+  connector      Connector      @relation(fields: [connectorId], references: [id], onDelete: Cascade)
+  sourceProvider SourceProvider
+  observedAt     DateTime
+  rawPayload     Json?
+  conflictStatus String? // e.g., "MATCH", "MISMATCH_STATUS", "DISPUTED"
+  createdAt      DateTime       @default(now())
+
+  @@map("source_evidences")
+}
+
+model VahanDemand {
+  id                  String   @id @default(uuid())
+  districtId          String
+  district            District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  ev2wCount           Int      @default(0)
+  ev3wCount           Int      @default(0)
+  ev4wCount           Int      @default(0)
+  commercialEvCount   Int      @default(0)
+  publicChargingRatio Float    @default(0.20) // assumed fraction using public charging
+  estimatedDemandKw   Float // Computed demand metric
+  recordedDate        DateTime @default(now())
+
+  @@map("vahan_demands")
+}
+
+model GapReport {
+  id                String   @id @default(uuid())
+  districtId        String
+  district          District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+  demandKw          Float
+  usableCapacityKw  Float // Excludes UNKNOWN and UNAVAILABLE
+  unknownCapacityKw Float // Tracked separately for uncertainty
+  deficitKw         Float // demandKw - usableCapacityKw
+  priorityRank      Int
+  explanation       String // Natural language explanation of why it ranks here
+  confidenceCaveat  String // Caveats regarding missing/stale telemetry
+  createdAt         DateTime @default(now())
+
+  scenarios ScenarioForecast[]
+
+  @@map("gap_reports")
+}
+
+model ScenarioForecast {
+  id                       String       @id @default(uuid())
+  gapReportId              String
+  gapReport                GapReport    @relation(fields: [gapReportId], references: [id], onDelete: Cascade)
+  scenarioType             ScenarioType
+  projectedEvGrowthPercent Float
+  additionalPortsRequired  Int
+  capitalInvestmentEst     Float // Estimated INR requirement
+  createdAt                DateTime     @default(now())
+
+  @@map("scenario_forecasts")
+}
