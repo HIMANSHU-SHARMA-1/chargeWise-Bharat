@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
 import { CapacityService } from './capacity.service.js';
 import { EstimateDemandDto } from './dto/estimate-demand.dto.js';
+import { ForecastScenarioDto } from './dto/forecast-scenario.dto.js';
 
 @Controller('capacity')
 export class CapacityController {
@@ -15,9 +16,18 @@ export class CapacityController {
     estimateDemand(@Body() dto:EstimateDemandDto){
         return this.capacityService.estimateAndSaveDemand(dto)
     }
+    @Get('gap/ranked')
+    getRankedDistrictsGap(@Query('state') state?:string){
+        return this.capacityService.getRankedDistrictsGap(state)
+    }
 
     @Get('gap/:districtId')
     getDistrictGap(@Param('districtId') districtId:string){
         return this.capacityService.getDistrictGap(districtId)
+    }
+
+    @Post('scenarios')
+    generateScenarios(@Body() dto:ForecastScenarioDto){
+        return this.capacityService.generateDistrictScenarios(dto)
     }
 }
